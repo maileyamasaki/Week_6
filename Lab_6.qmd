@@ -1,0 +1,969 @@
+---
+title: "Lab 6: Variable Selection and Regulation"
+author: "Maile Yamasaki"
+format:
+ html:
+   theme: cosmo
+   embed-resources: true
+execute:
+ echo: true
+---
+
+GitHub Link: https://github.com/maileyamasaki/Week-6
+
+```{python}
+import pandas as pd
+import numpy as np
+from sklearn.pipeline import Pipeline
+from sklearn.compose import make_column_selector, ColumnTransformer
+from sklearn.preprocessing import StandardScaler, OneHotEncoder, PolynomialFeatures
+from sklearn.linear_model import LinearRegression, Ridge, Lasso, ElasticNet
+from sklearn.model_selection import train_test_split, cross_val_score
+from sklearn.metrics import r2_score
+import matplotlib.pyplot as plt
+import seaborn as sns
+```
+
+```{python}
+hitters = pd.read_csv("Hitters.csv")
+```
+
+```{python}
+hitters.info()
+hitters.describe()
+hitters = hitters.dropna()
+hitters.isna().sum()
+```
+
+**Part I: Different Model Specs**
+
+**A. Regression Without Regularization**
+
+1.
+```{python}
+X_all = hitters.drop(["Salary"], axis = 1)
+y = hitters["Salary"]
+
+ct = ColumnTransformer(
+  [
+    ("dummify", OneHotEncoder(sparse_output = False, handle_unknown='ignore'),make_column_selector(dtype_include=object)),
+    ("standardize", StandardScaler(), make_column_selector(dtype_include=np.number))
+  ],
+  remainder = "passthrough"
+)
+
+lr_pipeline = Pipeline(
+  [("preprocessing", ct),
+  ("linear_regression", LinearRegression())]
+)
+```
+
+2.
+```{python}
+lr_pipeline.fit(X_all,y)
+
+feature_names = lr_pipeline.named_steps["preprocessing"].get_feature_names_out()
+lr_coefs = lr_pipeline.named_steps["linear_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Coefficient": lr_coefs
+})
+
+coef_df
+```
+
+Each one standard deviation increase in career runs is associated with a $480.75 increase in predicted salary.
+
+Each one standard deviation increase in career at-bats corresponds to a $391.04 decrease in predicted salary.
+
+Each one standard deviation increase in hits in 1986 is linked to a $337.83 increase in predicted salary.
+
+3.
+```{python}
+-cross_val_score(lr_pipeline, X_all, y, cv=5, scoring='neg_mean_squared_error').mean()
+```
+
+**B. Ridge Regression**
+
+1.
+```{python}
+ridge_pipeline = Pipeline([
+    ("preprocessing", ct),
+    ("ridge_regression", Ridge(alpha=1))]
+)
+```
+
+2.
+```{python}
+def ridge(a):
+    ridge_pipeline = Pipeline([
+    ("preprocessing", ct),
+    ("ridge_regression", Ridge(alpha=a))]
+)
+    return cross_val_score(ridge_pipeline, X_all, y, cv = 5, scoring = 'r2').mean() 
+```
+
+```{python}
+ridge(.001)
+```
+
+```{python}
+ridge(.01)
+```
+
+```{python}
+ridge(.1)
+```
+
+```{python}
+ridge(1)
+```
+
+```{python}
+ridge(10)
+```
+
+```{python}
+ridge(100)
+```
+
+Based on the R^2 values, lamba = 100 provides the best model for a ridge regression.
+
+3.
+```{python}
+ridge_pipeline_final = Pipeline([
+    ("preprocessing", ct),
+    ("ridge_regression", Ridge(alpha=100))]
+)
+ridge_pipeline_final.fit(X_all,y)
+
+feature_names = ridge_pipeline_final.named_steps["preprocessing"].get_feature_names_out()
+ridge_coefs = ridge_pipeline_final.named_steps["ridge_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Coefficient": ridge_coefs
+})
+
+coef_df
+```
+
+Each one standard deviation increase in put outs is associated with a $56.88 increase in predicted salary.
+
+Each one standard deviation increase in career runs batted (CRBI) corresponds to a $47.15 increase in predicted salary.
+
+Each one standard deviation increase in hits in 1986 is linked to a $49.61 increase in predicted salary.
+
+4.
+```{python}
+-cross_val_score(ridge_pipeline_final, X_all, y, cv=5, scoring='neg_mean_squared_error').mean()
+```
+
+**C. Lasso Regression**
+
+1.
+```{python}
+lasso_pipeline = Pipeline([
+    ("preprocessing", ct),
+    ("lasso_regression", Lasso(alpha=1))]
+)
+```
+
+2.
+```{python}
+def lasso(a):
+    lasso_pipeline = Pipeline([
+    ("preprocessing", ct),
+    ("ridge_regression", Lasso(alpha=a))]
+)
+    return cross_val_score(lasso_pipeline, X_all, y, cv = 5, scoring = 'r2').mean() 
+```
+
+```{python}
+lasso(.001)
+```
+
+```{python}
+lasso(.01)
+```
+
+```{python}
+lasso(.1)
+```
+
+```{python}
+lasso(1)
+```
+
+```{python}
+lasso(10)
+```
+
+```{python}
+lasso(100)
+```
+
+Based on the R^2 values, lamba = 10 provides the best model for a lasso regression.
+
+3.
+```{python}
+lasso_pipeline_final = Pipeline([
+    ("preprocessing", ct),
+    ("lasso_regression", Lasso(alpha=10))]
+)
+lasso_pipeline_final.fit(X_all,y)
+
+feature_names = lasso_pipeline_final.named_steps["preprocessing"].get_feature_names_out()
+lasso_coefs = lasso_pipeline_final.named_steps["lasso_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Coefficient": lasso_coefs
+})
+
+coef_df
+```
+
+Each one standard deviation increase in career runs batted (CRBI) is associated with a $134.03 increase in predicted salary.
+
+Each one standard deviation increase in career runs corresponds to a $72.23 increase in predicted salary.
+
+Each one standard deviation increase in hits in 1986 is linked to an $88.74 increase in predicted salary.
+
+4.
+```{python}
+-cross_val_score(lasso_pipeline_final, X_all, y, cv=5, scoring='neg_mean_squared_error').mean()
+```
+
+D. ElasticNet
+
+1.
+```{python}
+elastic_pipeline = Pipeline([
+    ("preprocessing", ct),
+    ("elastic_regression", ElasticNet(alpha=1, l1_ratio=1))]
+)
+```
+
+2.
+```{python}
+def elastic(a,b):
+    elastic_pipeline = Pipeline([
+    ("preprocessing", ct),
+    ("elastic_regression", ElasticNet(alpha=a, l1_ratio=b))]
+)
+    return cross_val_score(elastic_pipeline, X_all, y, cv = 5, scoring = 'r2').mean() 
+```
+
+```{python}
+elastic(a=.001, b=.1)
+```
+
+```{python}
+elastic(a=.01, b=.1)
+```
+
+```{python}
+elastic(a=.1, b=.1)
+```
+
+```{python}
+elastic(a=1, b=.1)
+```
+
+```{python}
+elastic(a=1, b=.9)
+```
+
+```{python}
+elastic(a=1, b=.2)
+```
+
+Based on the R^2 values, lamba = 1 and alpha = .2 provides the best model for an elastic regression.
+
+3.
+```{python}
+elastic_pipeline_final = Pipeline([
+    ("preprocessing", ct),
+    ("elastic_regression", ElasticNet(alpha=1, l1_ratio=.2))]
+)
+elastic_pipeline_final.fit(X_all,y)
+
+feature_names = elastic_pipeline_final.named_steps["preprocessing"].get_feature_names_out()
+elastic_coefs = elastic_pipeline_final.named_steps["elastic_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Coefficient": elastic_coefs
+})
+
+coef_df
+```
+
+Each one standard deviation increase in put outs is associated with a $44.84 increase in predicted salary.
+
+Each one standard deviation increase in career runs batted (CRBI) corresponds to a $37.88 increase in predicted salary.
+
+Each one standard deviation increase in hits is linked to a $37.45 increase in predicted salary.
+
+4.
+```{python}
+-cross_val_score(elastic_pipeline_final, X_all, y, cv=5, scoring='neg_mean_squared_error').mean()
+```
+
+**Part II: Variable Selection**
+
+Most important numeric variable: CRBI (career runs batted)
+
+Five most important numeric variables:
+
+1. CRBI (career runs batted)
+
+2. CRuns (career runs)
+
+3. Hits (hits in 1986)
+
+4. PutOuts (put outs in 1986)
+
+5. Walks (walks in 1986)
+
+Most important categorical variable: dummify__Division_E (division E in 1986)
+
+1.
+```{python}
+X1 = hitters[["CRBI"]]
+
+ct1 = ColumnTransformer(
+  [
+    ("select", "passthrough", ["CRBI"])
+  ],
+  remainder = "drop")
+```
+
+```{python}
+lr_pipeline = Pipeline(
+  [("preprocessing", ct1),
+  ("linear_regression", LinearRegression())]
+)
+
+-cross_val_score(lr_pipeline, X1, y, cv=5, scoring='neg_mean_squared_error').mean()
+```
+
+```{python}
+def ridge(a):
+    ridge_pipeline = Pipeline([
+    ("preprocessing", ct1),
+    ("ridge_regression", Ridge(alpha=a))]
+)
+    return -cross_val_score(ridge_pipeline, X1, y, cv = 5, scoring = 'neg_mean_squared_error').mean() 
+```
+
+```{python}
+ridge(1)
+```
+
+```{python}
+ridge(10)
+```
+
+```{python}
+ridge(100)
+```
+
+```{python}
+ridge(.1)
+```
+
+```{python}
+ridge(.01)
+```
+
+```{python}
+ridge(.001)
+```
+
+```{python}
+def lasso(a):
+    lasso_pipeline = Pipeline([
+    ("preprocessing", ct1),
+    ("lasso_regression", Lasso(alpha=a))]
+)
+    return -cross_val_score(lasso_pipeline, X1, y, cv = 5, scoring = 'neg_mean_squared_error').mean() 
+```
+
+```{python}
+lasso(1)
+```
+
+```{python}
+lasso(10)
+```
+
+```{python}
+lasso(100)
+```
+
+```{python}
+lasso(.1)
+```
+
+```{python}
+lasso(.01)
+```
+
+```{python}
+lasso(.001)
+```
+
+```{python}
+def elastic(a,b):
+    elastic_pipeline = Pipeline([
+    ("preprocessing", ct1),
+    ("elastic_regression", ElasticNet(alpha=a, l1_ratio=b))]
+)
+    return -cross_val_score(elastic_pipeline, X1, y, cv = 5, scoring = 'neg_mean_squared_error').mean() 
+```
+
+```{python}
+elastic(a=.001, b=.1)
+```
+
+```{python}
+elastic(a=.01, b=.1)
+```
+
+```{python}
+elastic(a=.1, b=.1)
+```
+
+```{python}
+elastic(a=1, b=.1)
+```
+
+```{python}
+elastic(a=1, b=.9)
+```
+
+```{python}
+elastic(a=1, b=.2)
+```
+
+2.
+```{python}
+X2 = hitters[["CRBI", "CRuns", "Hits", "PutOuts", "Walks"]]
+
+top5 = ["CRBI", "CRuns", "Hits", "PutOuts", "Walks"]
+
+ct2 = ColumnTransformer(
+    [("select", "passthrough", top5)],
+    remainder="drop"
+)
+```
+
+```{python}
+lr_pipeline = Pipeline(
+  [("preprocessing", ct2),
+  ("linear_regression", LinearRegression())]
+)
+
+-cross_val_score(lr_pipeline, X2, y, cv=5, scoring='neg_mean_squared_error').mean()
+```
+
+```{python}
+def ridge(a):
+    ridge_pipeline = Pipeline([
+    ("preprocessing", ct2),
+    ("ridge_regression", Ridge(alpha=a))]
+)
+    return -cross_val_score(ridge_pipeline, X2, y, cv = 5, scoring = 'neg_mean_squared_error').mean() 
+```
+
+```{python}
+ridge(1)
+```
+
+```{python}
+ridge(10)
+```
+
+```{python}
+ridge(100)
+```
+
+```{python}
+ridge(.1)
+```
+
+```{python}
+ridge(.01)
+```
+
+```{python}
+ridge(.001)
+```
+
+```{python}
+def lasso(a):
+    lasso_pipeline = Pipeline([
+    ("preprocessing", ct2),
+    ("lasso_regression", Lasso(alpha=a))]
+)
+    return -cross_val_score(lasso_pipeline, X2, y, cv = 5, scoring = 'neg_mean_squared_error').mean() 
+```
+
+```{python}
+lasso(1)
+```
+
+```{python}
+lasso(10)
+```
+
+```{python}
+lasso(100)
+```
+
+```{python}
+lasso(.1)
+```
+
+```{python}
+lasso(.01)
+```
+
+```{python}
+lasso(.001)
+```
+
+```{python}
+def elastic(a,b):
+    elastic_pipeline = Pipeline([
+    ("preprocessing", ct2),
+    ("elastic_regression", ElasticNet(alpha=a, l1_ratio=b))]
+)
+    return -cross_val_score(elastic_pipeline, X2, y, cv = 5, scoring = 'neg_mean_squared_error').mean() 
+```
+
+```{python}
+elastic(a=.001, b=.1)
+```
+
+```{python}
+elastic(a=.01, b=.1)
+```
+
+```{python}
+elastic(a=.1, b=.1)
+```
+
+```{python}
+elastic(a=1, b=.1)
+```
+
+```{python}
+elastic(a=1, b=.9)
+```
+
+```{python}
+elastic(a=1, b=.2)
+```
+
+3.
+```{python}
+X3 = hitters[["CRBI", "CRuns", "Hits", "PutOuts", "Walks", "Division"]]
+
+ct3 = ColumnTransformer([
+    ("select", "passthrough", top5),
+    ("dummify", OneHotEncoder(sparse_output=False, drop="first"), ["Division"])
+    ],
+    remainder="drop"
+)
+```
+
+```{python}
+lr_pipeline = Pipeline(
+  [("preprocessing", ct3),
+  ("linear_regression", LinearRegression())]
+)
+
+-cross_val_score(lr_pipeline, X3, y, cv=5, scoring='neg_mean_squared_error').mean()
+```
+
+```{python}
+def ridge(a):
+    ridge_pipeline = Pipeline([
+    ("preprocessing", ct3),
+    ("ridge_regression", Ridge(alpha=a))]
+)
+    return -cross_val_score(ridge_pipeline, X3, y, cv = 5, scoring = 'neg_mean_squared_error').mean() 
+```
+
+```{python}
+ridge(1)
+```
+
+```{python}
+ridge(10)
+```
+
+```{python}
+ridge(100)
+```
+
+```{python}
+ridge(.1)
+```
+
+```{python}
+ridge(.01)
+```
+
+```{python}
+ridge(.001)
+```
+
+```{python}
+def lasso(a):
+    lasso_pipeline = Pipeline([
+    ("preprocessing", ct3),
+    ("lasso_regression", Lasso(alpha=a))]
+)
+    return -cross_val_score(lasso_pipeline, X3, y, cv = 5, scoring = 'neg_mean_squared_error').mean() 
+```
+
+```{python}
+lasso(1)
+```
+
+```{python}
+lasso(10)
+```
+
+```{python}
+lasso(100)
+```
+
+```{python}
+lasso(.1)
+```
+
+```{python}
+lasso(.01)
+```
+
+```{python}
+lasso(.001)
+```
+
+```{python}
+def elastic(a,b):
+    elastic_pipeline = Pipeline([
+    ("preprocessing", ct3),
+    ("elastic_regression", ElasticNet(alpha=a, l1_ratio=b))]
+)
+    return -cross_val_score(elastic_pipeline, X3, y, cv = 5, scoring = 'neg_mean_squared_error').mean() 
+```
+
+```{python}
+elastic(a=.001, b=.1)
+```
+
+```{python}
+elastic(a=.01, b=.1)
+```
+
+```{python}
+elastic(a=.1, b=.1)
+```
+
+```{python}
+elastic(a=1, b=.1)
+```
+
+```{python}
+elastic(a=1, b=.9)
+```
+
+```{python}
+elastic(a=1, b=1)
+```
+
+Best model - Ridge lambda=10
+predictors - top 5 numeric variables and top categorical variable. 
+
+**Part III: Discussion**
+
+**A. Ridge**
+```{python}
+lr_pipeline_final1 = Pipeline([
+    ("preprocessing", ct1),
+    ("linear_regression", LinearRegression())]
+)
+lr_pipeline_final1.fit(X1,y)
+
+feature_names = lr_pipeline_final1.named_steps["preprocessing"].get_feature_names_out()
+lr_coefs1 = lr_pipeline_final1.named_steps["linear_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "LR Coefficient": lr_coefs1
+})
+
+coef_df
+```
+
+```{python}
+ridge_pipeline_final1 = Pipeline([
+    ("preprocessing", ct1),
+    ("ridge_regression", Lasso(alpha=100))]
+)
+ridge_pipeline_final1.fit(X1,y)
+
+feature_names = ridge_pipeline_final1.named_steps["preprocessing"].get_feature_names_out()
+ridge_coefs1 = ridge_pipeline_final1.named_steps["ridge_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Ridge Coefficient": ridge_coefs1
+})
+
+coef_df
+```
+
+```{python}
+lr_pipeline_final2 = Pipeline([
+    ("preprocessing", ct2),
+    ("linear_regression", LinearRegression())]
+)
+lr_pipeline_final2.fit(X2,y)
+
+feature_names = lr_pipeline_final2.named_steps["preprocessing"].get_feature_names_out()
+lr_coefs2 = lr_pipeline_final2.named_steps["linear_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "LR Coefficient": lr_coefs2
+})
+
+coef_df
+```
+
+```{python}
+ridge_pipeline_final2 = Pipeline([
+    ("preprocessing", ct2),
+    ("ridge_regression", Lasso(alpha=100))]
+)
+ridge_pipeline_final2.fit(X2,y)
+
+feature_names = ridge_pipeline_final2.named_steps["preprocessing"].get_feature_names_out()
+ridge_coefs2 = ridge_pipeline_final2.named_steps["ridge_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Ridge Coefficient": ridge_coefs2
+})
+
+coef_df
+```
+
+```{python}
+lr_pipeline_final3 = Pipeline([
+    ("preprocessing", ct3),
+    ("linear_regression", LinearRegression())]
+)
+lr_pipeline_final3.fit(X3,y)
+
+feature_names = lr_pipeline_final3.named_steps["preprocessing"].get_feature_names_out()
+lr_coefs3 = lr_pipeline_final3.named_steps["linear_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "LR Coefficient": lr_coefs3
+})
+
+coef_df
+```
+
+```{python}
+ridge_pipeline_final3 = Pipeline([
+    ("preprocessing", ct3),
+    ("ridge_regression", Lasso(alpha=10))]
+)
+ridge_pipeline_final3.fit(X3,y)
+
+feature_names = ridge_pipeline_final3.named_steps["preprocessing"].get_feature_names_out()
+ridge_coefs3 = ridge_pipeline_final3.named_steps["ridge_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Ridge Coefficient": ridge_coefs3
+})
+
+coef_df
+```
+
+Ridge models produced smaller coefficients compared to OLS. This behavior makes sense because Ridge applies a penalty that shrinks coefficients toward zero, which improves predictions without losing features entirely.
+
+**B. LASSO**
+```{python}
+lasso_pipeline_final = Pipeline([
+    ("preprocessing", ct),
+    ("lasso_regression", Lasso(alpha=10))]
+)
+lasso_pipeline_final.fit(X_all,y)
+
+feature_names = lasso_pipeline_final.named_steps["preprocessing"].get_feature_names_out()
+lasso_coefs = lasso_pipeline_final.named_steps["lasso_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Lasso Coefficient: Pt 1": lasso_coefs
+})
+
+coef_df
+```
+
+```{python}
+lasso_pipeline_final1 = Pipeline([
+    ("preprocessing", ct1),
+    ("lasso_regression", Lasso(alpha=100))]
+)
+lasso_pipeline_final1.fit(X1,y)
+
+feature_names = lasso_pipeline_final1.named_steps["preprocessing"].get_feature_names_out()
+lasso_coefs1 = lasso_pipeline_final1.named_steps["lasso_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Lasso Coefficient": lasso_coefs1
+})
+
+coef_df
+```
+
+```{python}
+lasso_pipeline_final2 = Pipeline([
+    ("preprocessing", ct2),
+    ("lasso_regression", Lasso(alpha=10))]
+)
+lasso_pipeline_final2.fit(X2,y)
+
+feature_names = lasso_pipeline_final2.named_steps["preprocessing"].get_feature_names_out()
+lasso_coefs2 = lasso_pipeline_final2.named_steps["lasso_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Lasso Coefficient": lasso_coefs2
+})
+
+coef_df
+```
+
+```{python}
+lasso_pipeline_final3 = Pipeline([
+    ("preprocessing", ct3),
+    ("lasso_regression", Lasso(alpha=.001))]
+)
+lasso_pipeline_final3.fit(X3,y)
+
+feature_names = lasso_pipeline_final3.named_steps["preprocessing"].get_feature_names_out()
+lasso_coefs3 = lasso_pipeline_final3.named_steps["lasso_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Lasso Coefficient": lasso_coefs3
+})
+
+coef_df
+```
+
+I got different lambda values for each model. This makes sense because as you added more features, LASSO adjusted which predictors contributed most, redistributing weights while keeping the overall model complexity controlled.
+
+The MSE also varriables among model. This makes sense because including additional relevant predictors improves the model’s ability to explain variation in the target variable, lowering error.
+
+**C. ElasticNet**
+```{python}
+elastic_pipeline_final1 = Pipeline([
+    ("preprocessing", ct1),
+    ("elastic_regression", ElasticNet(alpha=1, l1_ratio=.1))]
+)
+elastic_pipeline_final1.fit(X1,y)
+
+feature_names = elastic_pipeline_final1.named_steps["preprocessing"].get_feature_names_out()
+elastic_coefs1 = elastic_pipeline_final1.named_steps["elastic_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Elastic Coefficient": elastic_coefs1
+})
+
+coef_df
+```
+
+```{python}
+elastic_pipeline_final2 = Pipeline([
+    ("preprocessing", ct2),
+    ("elastic_regression", ElasticNet(alpha=1, l1_ratio=.1))]
+)
+elastic_pipeline_final2.fit(X2,y)
+
+feature_names = elastic_pipeline_final2.named_steps["preprocessing"].get_feature_names_out()
+elastic_coefs2 = elastic_pipeline_final2.named_steps["elastic_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Elastic Coefficient": elastic_coefs2
+})
+
+coef_df
+```
+
+```{python}
+elastic_pipeline_final3 = Pipeline([
+    ("preprocessing", ct3),
+    ("elastic_regression", ElasticNet(alpha=.01, l1_ratio=.1))]
+)
+elastic_pipeline_final3.fit(X3,y)
+
+feature_names = elastic_pipeline_final3.named_steps["preprocessing"].get_feature_names_out()
+elastic_coefs3 = elastic_pipeline_final3.named_steps["elastic_regression"].coef_
+
+coef_df = pd.DataFrame({
+    "Feature": feature_names,
+    "Elastic Coefficient": elastic_coefs3
+})
+
+coef_df
+```
+
+The Elastic Net models achieved the lowest MSEs because they combine the strengths of Ridge and LASSO. This hybrid approach gives the most flexible and balanced bias–variance trade-off, which explains why Elastic Net consistently “wins.”
+
+**Part IV: Final Model**
+```{python}
+final_pipeline = Pipeline(
+  [("preprocessing", ct3),
+  ("elastic_regression", ElasticNet(alpha=.03, l1_ratio=0))]
+)
+
+final_pipeline.fit(X3,y)
+
+y_pred = final_pipeline.predict(X3)
+
+plt.scatter(y, y_pred, alpha=0.6)
+plt.plot([y.min(), y.max()], [y.min(), y.max()], color="red")
+plt.xlabel("Actual")
+plt.ylabel("Predicted")
+plt.title("Final Model Fit")
+plt.show()
+```
+
+```{python}
+-cross_val_score(final_pipeline, X3, y, cv = 5, scoring = 'neg_mean_squared_error').mean()
+```
+
+```{python}
+cross_val_score(final_pipeline, X3, y, cv = 5, scoring = 'r2').mean()
+```
+
+The final Elastic Net with lmabda=.03 and alpha=0 model fits the data well; most points lie close to the red line, meaning the predictions align closely with the actual values. There’s some normal scatter, but overall the model captures the main trend effectively. With this model, we see the lowest MSE and highest R^2, verrifying this conclusion. 
